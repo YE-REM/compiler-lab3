@@ -1,0 +1,4 @@
+$ make -j6 && python3 lab4/run_tests.py global-init
+The unmodified YE-REM main baseline failed Advanced/74_json.sy before IR generation.
+74_json.sy -O0: 50,000,000-element global emitted as zeroinitializer; output/exit passed
+74_json.sy -O1: 50,000,000-element global emitted as zeroinitializer; output/exit passed

@@ -145,6 +145,15 @@ def check_scalar_cse(temp):
     print("scalar_cse.sy: reused dominated expressions, preserved independent sibling expressions")
 
 
+def check_empty_global(temp):
+    case = "testcase/functional/Advanced/74_json.sy"
+    # 空初始化允许整块写成零初值，数组长度仍为五千万。两级都检查，确保关闭优化时也不会展开全部元素。
+    for opt in (0, 1):
+        ir = check_case(temp, case, opt=opt)
+        assert "@buffer = global [50000000 x i32] zeroinitializer" in ir
+        print(f"74_json.sy -O{opt}: 50,000,000-element global emitted as zeroinitializer; output/exit passed")
+
+
 CHECKS = {
     "unreachable": check_unreachable,
     "dce": check_dead_definitions,
@@ -152,6 +161,7 @@ CHECKS = {
     "dom": check_dominance,
     "mem2reg": check_full_mem2reg,
     "cse": check_scalar_cse,
+    "global-init": check_empty_global,
 }
 
 
