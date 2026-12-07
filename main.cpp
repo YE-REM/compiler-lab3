@@ -10,6 +10,7 @@
 #include <middleend/pass/unify_return.h>
 #include <middleend/pass/dead_definitions.h>
 #include <middleend/pass/mem2reg.h>
+#include <middleend/pass/scalar_cse.h>
 #include <middleend/pass/analysis/cfg.h>
 
 #include <backend/mir/m_module.h>
@@ -375,6 +376,9 @@ int main(int argc, char** argv)
 
             ME::Mem2RegPass mem2Reg;
             mem2Reg.runOnModule(m);
+
+            ME::ScalarCSEPass scalarCSE;
+            scalarCSE.runOnModule(m);
             deadDefinitions.runOnModule(m);
         }
 

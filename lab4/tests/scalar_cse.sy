@@ -1,0 +1,21 @@
+int dominated(int a, int b, int c) {
+    int product = a * b;
+    if (c) return product + b * a;
+    return product - a * b;
+}
+
+int siblings(int a, int b, int c) {
+    if (c) return a * b;
+    return a * b;
+}
+
+int main() {
+    int a = getint();
+    int b = getint();
+    putint(dominated(a, b, 1));
+    putch(10);
+    putint(dominated(a, b, 0));
+    putch(10);
+    putint(siblings(a, b, 1) + siblings(a, b, 0));
+    return 0;
+}
