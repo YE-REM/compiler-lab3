@@ -79,7 +79,23 @@ def check_dead_definitions(temp):
     print(f"dead_definitions.sy: unused arithmetic {counts[0]} -> {counts[1]}, calls and global store preserved")
 
 
+def check_local_mem2reg(temp):
+    for source in sorted((ROOT / "testcase/optimize/basic_mem2reg").glob("*.sy")):
+        ir = check_case(temp, source)
+        assert " = alloca " not in ir
+        accesses = [line for line in ir.splitlines() if " = load " in line or line.lstrip().startswith("store ")]
+        assert all("ptr @" in line for line in accesses)
+        print(f"{source.name}: llvm-as and output/exit passed, only global loads/stores remain ({len(accesses)})")
+    case = "lab4/tests/local_and_array.sy"
+    check_case(temp, case, opt=0)
+    ir = check_case(temp, case)
+    assert not re.search(r" = alloca (?:i32|float)\b", ir)
+    assert " = alloca [2 x i32]" in ir and "call void @putarray" in ir
+    print("local_and_array.sy: scalar slots promoted, array and pointer argument preserved")
+
+
 CHECKS = {
+    "local": check_local_mem2reg,
     "dce": check_dead_definitions,
     "unreachable": check_unreachable,
 }
