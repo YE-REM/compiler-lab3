@@ -4,6 +4,7 @@
 import argparse
 import os
 from pathlib import Path
+import re
 import shlex
 import subprocess
 import tempfile
@@ -62,7 +63,24 @@ def check_unreachable(temp):
         print(f"{source.name}: llvm-as, output/exit and IR size passed ({size} bytes)")
 
 
+def check_dead_definitions(temp):
+    case = "lab4/tests/dead_definitions.sy"
+    before = check_case(temp, case, opt=0)
+    after = check_case(temp, case)
+    arithmetic = r" = (?:mul|add) i32 "
+    counts = len(re.findall(arithmetic, before)), len(re.findall(arithmetic, after))
+    assert counts[1] < counts[0]
+    assert " = mul i32 " in before and " = mul i32 " not in after
+    assert "add i32 5, 0" not in after and "add i32 9, 0" not in after
+    assert after.count("call i32 @getint()") == 2
+    assert "ptr @value" in after
+    assert len(re.findall(r"store i32 ", after)) >= 1
+    assert "call void @putint" in after
+    print(f"dead_definitions.sy: unused arithmetic {counts[0]} -> {counts[1]}, calls and global store preserved")
+
+
 CHECKS = {
+    "dce": check_dead_definitions,
     "unreachable": check_unreachable,
 }
 

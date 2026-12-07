@@ -1,0 +1,11 @@
+int value;
+
+int main() {
+    int x = getint();
+    x * 5 + 9;
+    x * x;
+    getint();
+    value = x;
+    putint(value);
+    return 0;
+}
