@@ -94,7 +94,12 @@ def check_local_mem2reg(temp):
     print("local_and_array.sy: scalar slots promoted, array and pointer argument preserved")
 
 
+def check_dominance(temp):
+    cpp_check(temp, "lab4/tests/dominance.cpp", ["utils/dom_analyser.cpp"])
+
+
 CHECKS = {
+    "dom": check_dominance,
     "local": check_local_mem2reg,
     "dce": check_dead_definitions,
     "unreachable": check_unreachable,

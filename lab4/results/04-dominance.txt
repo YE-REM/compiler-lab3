@@ -1,0 +1,9 @@
+$ make -j6 && python3 lab4/run_tests.py unreachable dce local dom
+CFG: unreachable block, trailing instructions, duplicate edge, stale phi input, cache rebuild passed
+blockafterret.sy: llvm-as, output/exit and IR size passed (1947 bytes)
+instafterret.sy: llvm-as, output/exit and IR size passed (712 bytes)
+dead_definitions.sy: unused arithmetic 6 -> 1, calls and global store preserved
+noloadstore.sy: llvm-as and output/exit passed, only global loads/stores remain (2642)
+samebb.sy: llvm-as and output/exit passed, only global loads/stores remain (0)
+local_and_array.sy: scalar slots promoted, array and pointer argument preserved
+Lengauer-Tarjan: idom, tree, and frontier match the set-based oracle on 804 graphs
