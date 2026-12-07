@@ -9,6 +9,7 @@
 #include <middleend/module/ir_module.h>
 #include <middleend/pass/unify_return.h>
 #include <middleend/pass/dead_definitions.h>
+#include <middleend/pass/mem2reg.h>
 #include <middleend/pass/analysis/cfg.h>
 
 #include <backend/mir/m_module.h>
@@ -377,6 +378,10 @@ int main(int argc, char** argv)
             // 即使某个块可达，其中的纯计算也可能无人使用。先按引用计数删掉这类定义和依赖链。
             ME::DeadDefinitionsPass deadDefinitions;
             deadDefinitions.runOnModule(m);
+            // Lab3 已为每个计算结果分配独立的 SSA 名字，可反复赋值的局部变量仍通过栈槽读写。
+            // 同一块内若每次读取前都有写入，就能用最近一次写入的值替换读取，无须插入 Phi。
+            ME::LocalMem2RegPass localMem2Reg;
+            localMem2Reg.runOnModule(m);
         }
 
         if (step == "-llvm")
