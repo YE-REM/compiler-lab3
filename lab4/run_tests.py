@@ -107,7 +107,13 @@ def check_local_mem2reg(temp):
     print("local_and_array.sy: scalar slots promoted, array and pointer argument preserved")
 
 
+def check_dominance(temp):
+    # 用独立的集合交集算法作对照，逐块核对直接支配者、支配树和支配边界。
+    cpp_check(temp, "lab4/tests/dominance.cpp", ["utils/dom_analyser.cpp"])
+
+
 CHECKS = {
+    "dom": check_dominance,
     "local": check_local_mem2reg,
     "dce": check_dead_definitions,
     "unreachable": check_unreachable,
