@@ -11,6 +11,14 @@ namespace ME
       public:
         void runOnFunction(Function& function) override;
     };
+
+    // 跨块提升把不同路径上的赋值整理成 SSA 值，必要时在汇合处插入 Phi。
+    // 两个 Pass 都只改写数据流，基本块之间原有的跳转关系保持不变。
+    class Mem2RegPass final : public FunctionPass
+    {
+      public:
+        void runOnFunction(Function& function) override;
+    };
 }
 
 #endif

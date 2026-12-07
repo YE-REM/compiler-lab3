@@ -1,0 +1,35 @@
+int choose(int c) {
+    // 两个分支都给 x 赋值，任取一侧都不能代表另一侧。汇合处的整数 Phi 要按前驱选择 7 或 13。
+    int x;
+    if (c) {
+        x = 7;
+    } else {
+        x = 13;
+    }
+    return x;
+}
+
+float accumulate(int n, float start) {
+    // 循环头第一次从入口取 start 和 0，沿回边再次进入时取上一轮更新过的 x 和 i。
+    float x = start;
+    int i = 0;
+    while (i < n) {
+        // 同一轮里 x 又有两个可能的新值。分支汇合处的浮点 Phi 先选出本轮结果，再送回循环头。
+        if (i % 2 == 0) {
+            x = x + 1.25;
+        } else {
+            x = x - 0.5;
+        }
+        i = i + 1;
+    }
+    return x;
+}
+
+int main() {
+    // 先走假分支再走真分支，分别得到 13 和 7。若 Phi 把前驱与值配反，就会把 1307 算成 713。
+    putint(choose(0) * 100 + choose(2));
+    putch(10);
+    // i 取 0 到 4，三次加 1.25、两次减 0.5，结果为 4.75。四分之一的倍数在这里都能精确表示。
+    putint(accumulate(5, 2.0) == 4.75);
+    return 0;
+}

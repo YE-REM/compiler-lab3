@@ -382,6 +382,13 @@ int main(int argc, char** argv)
             // 同一块内若每次读取前都有写入，就能用最近一次写入的值替换读取，无须插入 Phi。
             ME::LocalMem2RegPass localMem2Reg;
             localMem2Reg.runOnModule(m);
+
+            // 跨块时可能有不同写入到达同一个读点。完整提升在必要的汇合处插入 Phi，
+            // 例如循环头用入口边取初值、用回边取上一轮结果，再沿支配树改写各处读取。
+            ME::Mem2RegPass mem2Reg;
+            mem2Reg.runOnModule(m);
+            // 例如一个乘积原本只被写入从未读取的局部槽。提升去掉 store 后，乘积的引用才降为零。
+            deadDefinitions.runOnModule(m);
         }
 
         if (step == "-llvm")
