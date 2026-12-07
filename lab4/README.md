@@ -2,6 +2,8 @@
 
 代码从 `YE-REM/compiler-lab3` 的 `main` 开始，沿用课程的 `FunctionPass`、`Analysis::Manager` 和中端 IR。优化在 AST 生成 IR 后执行，由 `-O1` 开启。自选项采用标量公共子表达式消除。
 
+[Lab4 逐步实现与测试笔记](Lab4_逐步实现与测试.md)按提交讲解文件改动、关键代码和测试覆盖。
+
 | 步骤 | 实现 | 验证记录 |
 | --- | --- | --- |
 | 00 | 汇入项目 `AGENTS.md`，记录 Lab3 基线 | [00-baseline.txt](results/00-baseline.txt) |
