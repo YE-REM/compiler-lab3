@@ -1,0 +1,5 @@
+$ make -j6 && python3 lab4/run_tests.py unreachable dce
+CFG: unreachable block, trailing instructions, duplicate edge, stale phi input, cache rebuild passed
+blockafterret.sy: llvm-as, output/exit and IR size passed (2384 bytes)
+instafterret.sy: llvm-as, output/exit and IR size passed (841 bytes)
+dead_definitions.sy: unused arithmetic 6 -> 1, calls and global store preserved

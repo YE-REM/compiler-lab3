@@ -8,6 +8,7 @@
 #include <middleend/visitor/printer/module_printer.h>
 #include <middleend/module/ir_module.h>
 #include <middleend/pass/unify_return.h>
+#include <middleend/pass/dead_definitions.h>
 #include <middleend/pass/analysis/cfg.h>
 
 #include <backend/mir/m_module.h>
@@ -365,6 +366,9 @@ int main(int argc, char** argv)
                 ME::UnifyReturnPass unifyReturnPass;
                 unifyReturnPass.runOnModule(m);
             }
+
+            ME::DeadDefinitionsPass deadDefinitions;
+            deadDefinitions.runOnModule(m);
         }
 
         if (step == "-llvm")
