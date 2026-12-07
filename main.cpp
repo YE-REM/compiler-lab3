@@ -372,6 +372,10 @@ int main(int argc, char** argv)
             deadDefinitions.runOnModule(m);
             ME::LocalMem2RegPass localMem2Reg;
             localMem2Reg.runOnModule(m);
+
+            ME::Mem2RegPass mem2Reg;
+            mem2Reg.runOnModule(m);
+            deadDefinitions.runOnModule(m);
         }
 
         if (step == "-llvm")

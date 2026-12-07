@@ -1,5 +1,6 @@
 #include <middleend/pass/mem2reg.h>
 #include <middleend/pass/ir_uses.h>
+#include <middleend/pass/analysis/dominfo.h>
 #include <middleend/module/ir_function.h>
 #include <map>
 
@@ -92,6 +93,31 @@ namespace ME
             }
             return slots;
         }
+
+        std::unordered_set<size_t> findLiveInBlocks(const StackSlot& slot, const Analysis::CFG& cfg)
+        {
+            std::unordered_set<size_t> liveIn;
+            std::vector<size_t> work;
+            for (auto& [block, access] : slot.accesses)
+            {
+                if (!access.readsBeforeWrite) continue;
+                liveIn.insert(block);
+                work.push_back(block);
+            }
+            // 从块内先读后写的位置反向追溯。前驱写过该槽位时，需求在该处结束。
+            while (!work.empty())
+            {
+                const size_t block = work.back();
+                work.pop_back();
+                for (size_t pred : cfg.invG_id[block])
+                {
+                    auto access = slot.accesses.find(pred);
+                    if (access != slot.accesses.end() && access->second.writes) continue;
+                    if (liveIn.insert(pred).second) work.push_back(pred);
+                }
+            }
+            return liveIn;
+        }
     }  // namespace
 
     void LocalMem2RegPass::runOnFunction(Function& function)
@@ -134,6 +160,107 @@ namespace ME
                 }
             }
         }
+        eraseInstructions(function, removed);
+        replaceUses(function, replacements);
+    }
+
+    void Mem2RegPass::runOnFunction(Function& function)
+    {
+        auto* cfg = Analysis::AM.get<Analysis::CFG>(function);
+        if (cfg->id2block.empty()) return;
+        const auto slots = collectStackSlots(function);
+        if (slots.empty()) return;
+
+        auto* dominance = Analysis::AM.get<Analysis::DomInfo>(function);
+        const auto& tree = dominance->getDomTree();
+        const auto& frontier = dominance->getDomFrontier();
+
+        using SlotPhi = std::pair<Operand*, PhiInst*>;
+        std::vector<std::vector<SlotPhi>> phis(cfg->G_id.size());
+        ValueReplacements current;
+        ValueReplacements replacements;
+        InstructionSet removed;
+
+        for (auto& [address, slot] : slots)
+        {
+            auto liveIn = findLiveInBlocks(slot, *cfg);
+            // 如果活跃性一路传到入口，说明存在未写先读的路径，保留该槽位的访存。
+            if (liveIn.count(0)) continue;
+            current.emplace(address, nullptr);
+            removed.insert(slot.alloca);
+
+            std::vector<size_t> definitions;
+            for (auto& [block, access] : slot.accesses)
+                if (access.writes) definitions.push_back(block);
+
+            std::unordered_set<size_t> placed;
+            while (!definitions.empty())
+            {
+                const size_t definingBlock = definitions.back();
+                definitions.pop_back();
+                // 只在变量进入时仍活跃的支配边界处放置 Phi。
+                for (size_t join : frontier[definingBlock])
+                {
+                    if (!liveIn.count(join) || !placed.insert(join).second) continue;
+                    auto* result = getRegOperand(function.getNewRegId());
+                    auto* phi = new PhiInst(slot.alloca->dt, result);
+                    cfg->id2block.at(join)->insertFront(phi);
+                    phis[join].emplace_back(address, phi);
+
+                    // 新 Phi 也定义了该变量，将它的所在块纳入下一轮支配边界计算。
+                    auto access = slot.accesses.find(join);
+                    if (access == slot.accesses.end() || !access->second.writes) definitions.push_back(join);
+                }
+            }
+        }
+        if (current.empty()) return;
+
+        std::function<void(size_t)> rename = [&](size_t id) {
+            std::vector<std::pair<Operand*, Operand*>> saved;
+            auto define = [&](Operand* address, Operand* value) {
+                auto& previous = current.at(address);
+                saved.emplace_back(address, previous);
+                previous = value;
+            };
+            for (auto& [address, phi] : phis[id]) define(address, phi->res);
+
+            auto* block = cfg->id2block.at(id);
+            for (auto* inst : block->insts)
+            {
+                if (inst->opcode == Operator::STORE)
+                {
+                    const auto* store = static_cast<StoreInst*>(inst);
+                    if (!current.count(store->ptr)) continue;
+                    define(store->ptr, resolveValue(store->val, replacements));
+                    removed.insert(inst);
+                }
+                else if (inst->opcode == Operator::LOAD)
+                {
+                    const auto* load = static_cast<LoadInst*>(inst);
+                    auto value = current.find(load->ptr);
+                    if (value == current.end()) continue;
+                    ASSERT(value->second && "Mem2reg load has no reaching definition");
+                    replacements.emplace(load->res, value->second);
+                    removed.insert(inst);
+                }
+            }
+
+            // Phi 的实参取自对应前驱执行完时的值，即使这条边是循环回边。
+            for (size_t successor : cfg->G_id[id])
+            {
+                for (auto& [address, phi] : phis[successor])
+                {
+                    auto* value = current.at(address);
+                    ASSERT(value && "Phi edge has no reaching definition");
+                    phi->addIncoming(value, getLabelOperand(id));
+                }
+            }
+            for (size_t child : tree[id]) rename(child);
+            // 离开当前支配子树时逆序恢复定义，兄弟子树只能看到共同祖先留下的值。
+            for (auto it = saved.rbegin(); it != saved.rend(); ++it) current.at(it->first) = it->second;
+        };
+        rename(0);
+
         eraseInstructions(function, removed);
         replaceUses(function, replacements);
     }

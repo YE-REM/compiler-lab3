@@ -10,6 +10,12 @@ namespace ME
       public:
         void runOnFunction(Function& function) override;
     };
+
+    class Mem2RegPass final : public FunctionPass
+    {
+      public:
+        void runOnFunction(Function& function) override;
+    };
 }
 
 #endif
