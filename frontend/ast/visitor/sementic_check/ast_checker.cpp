@@ -427,6 +427,15 @@ namespace FE::AST
             return false;
         }
 
+        // 可变全局数组的空初始化表示所有元素为零，保留维度即可。
+        // IR 打印器使用 zeroinitializer，无需逐元素分配和复制初始化值。
+        if (isGlobal && !attr.isConstDecl && init->init_list && init->init_list->empty())
+        {
+            attr.initList.clear();
+            attr.isInitialized = true;
+            return true;
+        }
+
         bool needValues = isGlobal || attr.isConstDecl;
         if (needValues)
         {
