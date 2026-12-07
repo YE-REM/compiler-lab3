@@ -40,10 +40,13 @@ namespace ME
         virtual ~Instruction() = default;
 
       public:
+        // B07 【讲解】 框架接口。每种指令由自身字段输出 LLVM 文本。
         virtual std::string toString() const                     = 0;
+        // B07 【讲解】 框架接口。模块打印访问器经 accept 分派到具体指令类型，再调用对应的 toString。
         virtual void        accept(Visitor& visitor) override    = 0;
         virtual void        accept(InsVisitor& visitor) override = 0;
 
+        // B08 【讲解】 框架接口。块收尾时通过此虚函数判断最后的指令是否终结该块。
         virtual bool isTerminator() const = 0;
     };
 
@@ -157,25 +160,37 @@ namespace ME
         virtual bool isTerminator() const override { return false; }
     };
 
+    /* B16 【讲解】
+     * B16 AllocaInst 的结果是指针。静态维度决定聚合类型，elementCount 决定按标量类型重复分配几项。张量临时缓冲把 dims 留空，再用元素数指定容量。
+     * B16 例如 tensorElementCount 用实参首维与已知尾维积生成一个 i32 乘法。allocateTensorTemp 把乘法结果的 Operand* 存到本类的新字段。
+     */
     class AllocaInst : public Instruction
     {
       public:
+        // B16 【讲解】 框架字段。dt 描述被分配的标量或聚合元素的类型，例如 i32 或 float。
         DataType         dt;
+        // B16 【讲解】 框架字段。res 是该 alloca 定义的地址操作数。后续 GEP 以它为基址。
         Operand*         res;
+        // B16 【讲解】 框架字段。dims 按从外到内的次序保存静态形状，决定嵌套聚合类型。
         std::vector<int> dims;
+        // B16 【讲解】 新增的元素计数。默认 nullptr 继承原标量及固定聚合语义，张量临时分配则填入 i32 立即数或寄存器操作数。
         Operand*         elementCount = nullptr;
 
       public:
+        // B16 【讲解】 复用原构造接口。旧调用方仍只传类型和结果，或再传完整静态维度。
         AllocaInst(DataType t, Operand* r, std::vector<int> d = {}, const std::string& c = "")
+            // B16 【讲解】 初始化基类 opcode 和原有三个字段。elementCount 由自己的默认成员初始化或后续显式赋值。
             : Instruction(Operator::ALLOCA, c), dt(t), res(r), dims(d)
         {}
         ~AllocaInst() override = default;
 
       public:
+        // B16 【讲解】 由实现文件选择静态聚合与带计数的标量形式，把指令字段编码为 LLVM 文本。
         virtual std::string toString() const override;
         virtual void        accept(Visitor& visitor) override { visitor.visit(*this); }
         virtual void        accept(InsVisitor& visitor) override { visitor.visit(*this); }
 
+        // B16 【讲解】 框架属性。分配指令后还能继续生成内容，当前块要由 br 或 ret 等终结指令收尾。
         virtual bool isTerminator() const override { return false; }
     };
 
@@ -197,6 +212,7 @@ namespace ME
         virtual void        accept(Visitor& visitor) override { visitor.visit(*this); }
         virtual void        accept(InsVisitor& visitor) override { visitor.visit(*this); }
 
+        // B08 【讲解】 框架属性。条件 br 终结本块，之后的代码在它的目标块继续生成。
         virtual bool isTerminator() const override { return true; }
     };
 
@@ -223,12 +239,14 @@ namespace ME
         DataType         dt;
         std::string      name;
         Operand*         init;
+        // B11 【讲解】 框架字段。全局聚合保存 VarAttr，包含形状与语义阶段准备的初始化常量前缀。
         FE::AST::VarAttr initList;
 
       public:
         GlbVarDeclInst(DataType t, const std::string& n, Operand* i = nullptr)
             : Instruction(Operator::GLOBAL_VAR), dt(t), name(n), init(i)
         {}
+        // B11 【讲解】 复用聚合构造重载。将属性保存到 initList，供全局打印递归读取。
         GlbVarDeclInst(DataType t, const std::string& n, FE::AST::VarAttr il)
             : Instruction(Operator::GLOBAL_VAR), dt(t), name(n), init(nullptr), initList(il)
         {}
@@ -251,6 +269,7 @@ namespace ME
         using argType = DataType;
         using argOp   = Operand*;
         using argPair = std::pair<argType, argOp>;
+        // B16 【讲解】 框架类型。隐藏返回指针与张量首维加入同一 CallInst 参数表，每项仍是类型和操作数。
         using argList = std::vector<argPair>;
         argList  args;
         Operand* res;
