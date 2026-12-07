@@ -8,6 +8,7 @@
 #include <middleend/visitor/printer/module_printer.h>
 #include <middleend/module/ir_module.h>
 #include <middleend/pass/unify_return.h>
+#include <middleend/pass/analysis/cfg.h>
 
 #include <backend/mir/m_module.h>
 #include <backend/target/registry.h>
@@ -340,7 +341,8 @@ int main(int argc, char** argv)
             }
         }
 
-        if (optimizeLevel > 0 && !hasTensorFunc)
+        // if (optimizeLevel > 0 && !hasTensorFunc)
+        if (optimizeLevel > 0)
         {
             /*
              * Lab 4: 中间代码优化
@@ -354,9 +356,15 @@ int main(int argc, char** argv)
              * - 激进死代码消除（基于控制依赖图，需删除死循环）
              * - 难度不低于上述 pass 的其它优化
              */
+            // 先整理每个函数的可达块和控制流边，后续 Pass 统一使用这份 CFG。
+            for (auto* function : m.functions) ME::Analysis::AM.get<ME::Analysis::CFG>(*function);
+
             // 下面这个 pass 可以作为参考，主要是示范如何通过cache获取分析pass的结果
-            ME::UnifyReturnPass unifyReturnPass;
-            unifyReturnPass.runOnModule(m);
+            if (!hasTensorFunc)
+            {
+                ME::UnifyReturnPass unifyReturnPass;
+                unifyReturnPass.runOnModule(m);
+            }
         }
 
         if (step == "-llvm")
