@@ -1,0 +1,46 @@
+$ make clean-lexer && make clean && make lexer && make -j6
+Linking object files -> bin/compiler
+Ubuntu LLVM version 15.0.7
+
+$ python3 lab4/run_tests.py
+CFG: unreachable block, trailing instructions, duplicate edge, stale phi input, cache rebuild passed
+blockafterret.sy: llvm-as, output/exit and IR size passed (1513 bytes)
+instafterret.sy: llvm-as, output/exit and IR size passed (712 bytes)
+dead_definitions.sy: unused arithmetic 6 -> 1, calls and global store preserved
+noloadstore.sy: llvm-as and output/exit passed, only global loads/stores remain (2642)
+samebb.sy: llvm-as and output/exit passed, only global loads/stores remain (0)
+local_and_array.sy: scalar slots promoted, array and pointer argument preserved
+Lengauer-Tarjan: idom, tree, and frontier match the set-based oracle on 804 graphs
+complex_phi.sy: llvm-as and output/exit passed, 23 phis, no stack slots or loads/stores
+branches_and_loops.sy: llvm-as and output/exit passed, 4 phis, no stack slots or loads/stores
+cse1.sy: llvm-as and output/exit passed, additions 1460 -> 125
+scalar_cse.sy: reused dominated expressions, preserved independent sibling expressions
+74_json.sy -O0: 50,000,000-element global emitted as zeroinitializer; output/exit passed
+74_json.sy -O1: 50,000,000-element global emitted as zeroinitializer; output/exit passed
+tensor_basic.sy: llvm-as and output/exit passed at -O0 and -O1
+tensor_ops.sy: llvm-as and output/exit passed at -O0 and -O1
+tensor_param.sy: llvm-as and output/exit passed at -O0 and -O1
+tensor_error.sy: semantic rejection preserved
+
+$ python3 optimize_test.py
+Correct Answer on testcase/optimize/basic_mem2reg/samebb.sy
+Optimize Test Passed on samebb.sy
+Correct Answer on testcase/optimize/basic_mem2reg/noloadstore.sy
+Optimize Test Passed on noloadstore.sy
+Correct Answer on testcase/optimize/mem2reg/complex_phi.sy
+Correct Answer on testcase/optimize/eliUnreachablebb/instafterret.sy
+Optimize Test Passed on instafterret.sy
+Correct Answer on testcase/optimize/eliUnreachablebb/blockafterret.sy
+Optimize Test Passed on blockafterret.sy
+
+$ python3 test.py --group Basic --stage llvm --opt 0
+Passed: 100 / 100
+
+$ python3 test.py --group Advanced --stage llvm --opt 0
+Passed: 100 / 100
+
+$ python3 test.py --group Basic --stage llvm --opt 1
+Passed: 100 / 100
+
+$ python3 test.py --group Advanced --stage llvm --opt 1
+Passed: 100 / 100

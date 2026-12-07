@@ -25,7 +25,7 @@ def run(args, *, stdin="", expect=0):
     return proc
 
 
-def check_case(temp, case, opt=1):
+def check_case(temp, case, opt=1, *, expected=None):
     source = ROOT / case
     # 文件名带优化级别，同一个样例的两份 IR 可以分别统计，不会在第二次编译时覆盖第一份。
     ir = temp / f"{source.stem}-O{opt}.ll"
@@ -43,7 +43,9 @@ def check_case(temp, case, opt=1):
     if observed and not observed.endswith("\n"):
         observed += "\n"
     observed += f"{result.returncode}\n"
-    expected = source.with_suffix(".out").read_text()
+    # 默认读取同名 .out。张量回归直接传入多行答案，沿用相同的输出和退出码比较规则。
+    if expected is None:
+        expected = source.with_suffix(".out").read_text()
     if observed.splitlines() != expected.splitlines():
         raise AssertionError(f"{case} -O{opt}: expected {expected!r}, observed {observed!r}\n{result.stderr}")
     return ir.read_text()
@@ -154,6 +156,26 @@ def check_empty_global(temp):
         print(f"74_json.sy -O{opt}: 50,000,000-element global emitted as zeroinitializer; output/exit passed")
 
 
+def check_tensor(temp):
+    # 三组分别覆盖张量表达式与返回、整型和浮点运算、带动态首维的参数。
+    # 浮点数按运行库的十六进制格式逐字比较，例如 0x1p-1 表示 0.5。每份答案末尾的 0 是退出码。
+    cases = {
+        "tensor_basic.sy": "21 24 27 30\n5 12 21 32\n1 2 0 1\n6 8 10 12\n36\n58 64 139 154\n0\n",
+        "tensor_ops.sy": "4 4 4 4\n0x1p-1 0x1.2p+2 0x1p-1\n19 22 43 50\n0\n",
+        "tensor_param.sy": "21\n0\n",
+    }
+    for name, expected in cases.items():
+        for opt in (0, 1):
+            check_case(temp, f"lab3/{name}", opt=opt, expected=expected)
+        print(f"{name}: llvm-as and output/exit passed at -O0 and -O1")
+    # 错误用例应在语义检查时拒绝。除了退出码 1，还要求诊断明确提到张量，避免把其他编译失败算成通过。
+    result = run([
+        ROOT / "bin/compiler", "-ast", "-o", temp / "rejected.ast", "lab3/tensor_error.sy"
+    ], expect=1)
+    assert "Semantic check failed" in result.stderr and "tensor" in result.stderr
+    print("tensor_error.sy: semantic rejection preserved")
+
+
 CHECKS = {
     "unreachable": check_unreachable,
     "dce": check_dead_definitions,
@@ -162,6 +184,7 @@ CHECKS = {
     "mem2reg": check_full_mem2reg,
     "cse": check_scalar_cse,
     "global-init": check_empty_global,
+    "tensor": check_tensor,
 }
 
 
