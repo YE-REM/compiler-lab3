@@ -1,0 +1,7 @@
+$ make lexer && make -j6
+Linking object files -> bin/compiler
+Ubuntu LLVM version 15.0.7
+$ python3 test.py --group Basic --stage llvm --opt 0
+Passed: 100 / 100
+$ python3 test.py --group Advanced --stage llvm --opt 0
+Passed: 99 / 100
