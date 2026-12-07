@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Check Lab4 IR shape and observable behavior with the framework compiler."""
+
+import argparse
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def run(args, *, stdin="", expect=0):
+    # 编译和链接通常要求退出码为 0。运行样例时传 expect=None，让调用方将实际退出码与答案一起核对。
+    proc = subprocess.run(
+        args, cwd=ROOT, input=stdin, text=True, capture_output=True, timeout=30
+    )
+    if expect is not None and proc.returncode != expect:
+        raise AssertionError(
+            f"{shlex.join(str(a) for a in args)}: exit {proc.returncode}\n"
+            f"{proc.stdout}{proc.stderr}"
+        )
+    return proc
+
+
+def check_case(temp, case, opt=1):
+    source = ROOT / case
+    # 文件名带优化级别，同一个样例的两份 IR 可以分别统计，不会在第二次编译时覆盖第一份。
+    ir = temp / f"{source.stem}-O{opt}.ll"
+    executable = temp / f"{source.stem}-O{opt}.bin"
+    run([ROOT / "bin/compiler", "-llvm", f"-O{opt}", "-o", ir, source])
+    # 先验证 IR 结构，例如 Phi 的来源是否与前驱一致。组装成功仍可能算错，接下来还要链接并运行。
+    run(["llvm-as-15", ir, "-o", os.devnull])
+    # 只切换课程编译器的优化级别，Clang 固定用 -O0。后续指令统计也直接读取课程编译器生成的 .ll。
+    run(["clang-15", "-O0", "-Wno-override-module", ir, ROOT / "lib/libsysy_x86.a", "-o", executable])
+    inp = source.with_suffix(".in")
+    result = run([executable], stdin=inp.read_text() if inp.exists() else "", expect=None)
+    # 课程 .out 的最后一行是退出码。putint 不自动换行，需先补齐行尾，避免将输出 7 和退出码 0 拼成 70。
+    # 只取标准输出，运行库在标准错误中打印的计时信息不属于答案。
+    observed = result.stdout
+    if observed and not observed.endswith("\n"):
+        observed += "\n"
+    observed += f"{result.returncode}\n"
+    expected = source.with_suffix(".out").read_text()
+    if observed.splitlines() != expected.splitlines():
+        raise AssertionError(f"{case} -O{opt}: expected {expected!r}, observed {observed!r}\n{result.stderr}")
+    return ir.read_text()
+
+
+def cpp_check(temp, source, sources):
+    # 将构造测试图的 C++ 入口与被测实现链接，直接检查内部数据结构，避免把前端生成 IR 的差异混进来。
+    exe = temp / Path(source).stem
+    run([
+        *shlex.split(os.environ.get("CXX", "g++")),
+        "-std=c++17", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
+        "-I.", "-Iinterfaces", "-Iutils", source, *sources, "-o", exe,
+    ])
+    print(run([exe]).stdout, end="")
+
+
+def check_unreachable(temp):
+    # cfg.cpp 自带 main，只复用编译器的其余目标文件，防止链接时产生两个入口。
+    objects = sorted(o for o in (ROOT / "obj").rglob("*.o") if o.name != "main.o")
+    cpp_check(temp, "lab4/tests/cfg.cpp", objects)
+    for source in sorted((ROOT / "testcase/optimize/eliUnreachablebb").glob("*.sy")):
+        ir = check_case(temp, source)
+        # 不可达代码即使没删也不会改变输出。按整份 IR 的字节数检查上限，配合上面的图结构断言。
+        size = len(ir.encode())
+        assert size <= 8000, (source.name, size)
+        print(f"{source.name}: llvm-as, output/exit and IR size passed ({size} bytes)")
+
+
+CHECKS = {
+    "unreachable": check_unreachable,
+}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("steps", nargs="*", help=" ".join(CHECKS))
+    names = parser.parse_args().steps or list(CHECKS)
+    for name in names:
+        if name not in CHECKS:
+            parser.error(f"unknown check: {name}")
+    with tempfile.TemporaryDirectory(prefix="compiler-lab4-test-") as directory:
+        for name in names:
+            CHECKS[name](Path(directory))
+
+
+if __name__ == "__main__":
+    main()

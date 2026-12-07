@@ -8,6 +8,7 @@
 #include <middleend/visitor/printer/module_printer.h>
 #include <middleend/module/ir_module.h>
 #include <middleend/pass/unify_return.h>
+#include <middleend/pass/analysis/cfg.h>
 
 #include <backend/mir/m_module.h>
 #include <backend/target/registry.h>
@@ -329,6 +330,8 @@ int main(int argc, char** argv)
 
         apply(codegen, *ast, &m);
 
+        // 这里检查整个模块是否存在返回张量的函数。仅把张量作为参数，不会触发这项限制。
+        // 张量结果由调用者传入的隐藏指针接收，函数体复制数据后执行 ret void。
         bool hasTensorFunc = false;
         for (const auto& [entry, fd] : checker.getFuncDecls())
         {
@@ -340,7 +343,10 @@ int main(int argc, char** argv)
             }
         }
 
-        if (optimizeLevel > 0 && !hasTensorFunc)
+        // -O0 保留前面生成的 IR 作为对照。开启优化后，仅统一返回沿用原有的张量保护条件，
+        // 这样模块中即使有张量返回函数，标量变量和循环计数器仍可参与后续优化。
+        // if (optimizeLevel > 0 && !hasTensorFunc)
+        if (optimizeLevel > 0)
         {
             /*
              * Lab 4: 中间代码优化
@@ -354,9 +360,18 @@ int main(int argc, char** argv)
              * - 激进死代码消除（基于控制依赖图，需删除死循环）
              * - 难度不低于上述 pass 的其它优化
              */
+            // 先整理每个函数的可达块和控制流边，后续 Pass 统一使用这份 CFG。
+            // 首次获取 CFG 会清理不可达代码，以免把 return 后的孤立块也当作有效返回点。
+            for (auto* function : m.functions) ME::Analysis::AM.get<ME::Analysis::CFG>(*function);
+
             // 下面这个 pass 可以作为参考，主要是示范如何通过cache获取分析pass的结果
-            ME::UnifyReturnPass unifyReturnPass;
-            unifyReturnPass.runOnModule(m);
+            // 框架的统一返回能把多个有值的 ret 合并为出口 Phi。若新建了出口，
+            // 它会让旧的 CFG 缓存失效，后面的支配分析将按新跳转关系构图。
+            if (!hasTensorFunc)
+            {
+                ME::UnifyReturnPass unifyReturnPass;
+                unifyReturnPass.runOnModule(m);
+            }
         }
 
         if (step == "-llvm")

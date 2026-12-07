@@ -1,0 +1,3 @@
+CFG: unreachable block, trailing instructions, duplicate edge, stale phi input, cache rebuild passed
+blockafterret.sy: llvm-as, output/exit and IR size passed (2384 bytes)
+instafterret.sy: llvm-as, output/exit and IR size passed (907 bytes)
