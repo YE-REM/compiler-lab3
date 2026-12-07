@@ -1,0 +1,30 @@
+int choose(int c) {
+    int x;
+    if (c) {
+        x = 7;
+    } else {
+        x = 13;
+    }
+    return x;
+}
+
+float accumulate(int n, float start) {
+    float x = start;
+    int i = 0;
+    while (i < n) {
+        if (i % 2 == 0) {
+            x = x + 1.25;
+        } else {
+            x = x - 0.5;
+        }
+        i = i + 1;
+    }
+    return x;
+}
+
+int main() {
+    putint(choose(0) * 100 + choose(2));
+    putch(10);
+    putint(accumulate(5, 2.0) == 4.75);
+    return 0;
+}

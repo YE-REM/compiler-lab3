@@ -98,7 +98,21 @@ def check_dominance(temp):
     cpp_check(temp, "lab4/tests/dominance.cpp", ["utils/dom_analyser.cpp"])
 
 
+def check_full_mem2reg(temp):
+    cases = ("testcase/optimize/mem2reg/complex_phi.sy", "lab4/tests/branches_and_loops.sy")
+    for case in cases:
+        check_case(temp, case, opt=0)
+        ir = check_case(temp, case)
+        assert " = alloca " not in ir and " = load " not in ir and "\tstore " not in ir
+        count = ir.count(" = phi ")
+        assert count > 0 and " = phi i32 " in ir
+        if case.endswith("branches_and_loops.sy"):
+            assert " = phi float " in ir
+        print(f"{Path(case).name}: llvm-as and output/exit passed, {count} phis, no stack slots or loads/stores")
+
+
 CHECKS = {
+    "mem2reg": check_full_mem2reg,
     "dom": check_dominance,
     "local": check_local_mem2reg,
     "dce": check_dead_definitions,
