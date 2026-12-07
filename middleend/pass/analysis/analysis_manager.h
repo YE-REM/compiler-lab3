@@ -63,6 +63,8 @@ namespace ME
             template <typename Target>
             void cache(Function& func, Target* analysis)
             {
+                // 缓存失效时按具体分析类型析构对象，避免重建 CFG 后遗留旧分析。
+                registerDeleter<Target>();
                 analysisCache[&func][Target::TID] = analysis;
             }
 

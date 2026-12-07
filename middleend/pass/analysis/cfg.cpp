@@ -5,6 +5,7 @@
 #include <middleend/module/ir_instruction.h>
 #include <middleend/module/ir_operand.h>
 #include <algorithm>
+#include <iterator>
 
 namespace ME::Analysis
 {
@@ -35,11 +36,16 @@ namespace ME::Analysis
         std::map<size_t, bool> visited;
         buildFromBlock(0, visited);
 
+        // 从入口遍历后，只把访问到的基本块挂回函数，其余块连同内部指令一起释放。
         auto blocks_temp = func->blocks;
         func->blocks.clear();
 
         for (auto& [blockId, block] : blocks_temp)
+        {
             if (visited[blockId]) func->blocks[blockId] = block;
+            else
+                delete block;
+        }
 
         id2block.clear();
         for (auto& [blockId, block] : func->blocks) id2block[blockId] = block;
@@ -63,6 +69,25 @@ namespace ME::Analysis
                 std::remove_if(edges.begin(), edges.end(), [&](size_t source_id) { return !visited[source_id]; }),
                 edges.end());
         }
+
+        // 删块后按新的前驱表清理 Phi，避免留下已不存在的来源标号。
+        for (auto& [blockId, block] : id2block)
+        {
+            const auto& predecessors = invG_id[blockId];
+            for (auto* inst : block->insts)
+            {
+                if (inst->opcode != Operator::PHI) break;
+                auto& incoming = static_cast<PhiInst*>(inst)->incomingVals;
+                for (auto it = incoming.begin(); it != incoming.end();)
+                {
+                    const size_t predecessor = static_cast<LabelOperand*>(it->first)->lnum;
+                    if (std::find(predecessors.begin(), predecessors.end(), predecessor) == predecessors.end())
+                        it = incoming.erase(it);
+                    else
+                        ++it;
+                }
+            }
+        }
     }
 
     void CFG::buildFromBlock(size_t blockId, std::map<size_t, bool>& visited)
@@ -72,16 +97,38 @@ namespace ME::Analysis
         visited[blockId]        = true;
         ME::Block* currentBlock = id2block[blockId];
 
-        Instruction* terminator = nullptr;
-        for (auto inst : currentBlock->insts)
+        // 仍以第一条终结指令确定后继。保留它的迭代器，便于删除块内余下的不可达指令。
+        // Instruction* terminator = nullptr;
+        // for (auto inst : currentBlock->insts)
+        // {
+        //     if (!inst->isTerminator()) continue;
+        //
+        //     terminator = inst;
+        //     break;
+        // }
+        //
+        // if (!terminator) return;
+        const auto end = currentBlock->insts.end();
+        auto term = std::find_if(currentBlock->insts.begin(), end, [](Instruction* inst) {
+            return inst->isTerminator();
+        });
+        if (term == end) return;
+
+        Instruction* terminator = *term;
+        if (terminator->opcode == Operator::BR_COND)
         {
-            if (!inst->isTerminator()) continue;
-
-            terminator = inst;
-            break;
+            auto* branch = static_cast<BrCondInst*>(terminator);
+            if (branch->trueTar == branch->falseTar)
+            {
+                // 两个目标相同时合并成一条边，保持 Phi 的输入与前驱标号一一对应。
+                terminator = new BrUncondInst(branch->trueTar);
+                *term = terminator;
+                delete branch;
+            }
         }
-
-        if (!terminator) return;
+        const auto trailing = std::next(term);
+        for (auto it = trailing; it != end; ++it) delete *it;
+        currentBlock->insts.erase(trailing, end);
 
         if (terminator->opcode == Operator::BR_COND)
         {
