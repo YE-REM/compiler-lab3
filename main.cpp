@@ -9,6 +9,7 @@
 #include <middleend/module/ir_module.h>
 #include <middleend/pass/unify_return.h>
 #include <middleend/pass/dead_definitions.h>
+#include <middleend/pass/mem2reg.h>
 #include <middleend/pass/analysis/cfg.h>
 
 #include <backend/mir/m_module.h>
@@ -369,6 +370,8 @@ int main(int argc, char** argv)
 
             ME::DeadDefinitionsPass deadDefinitions;
             deadDefinitions.runOnModule(m);
+            ME::LocalMem2RegPass localMem2Reg;
+            localMem2Reg.runOnModule(m);
         }
 
         if (step == "-llvm")
