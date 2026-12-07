@@ -8,6 +8,7 @@
 #include <middleend/visitor/printer/module_printer.h>
 #include <middleend/module/ir_module.h>
 #include <middleend/pass/unify_return.h>
+#include <middleend/pass/dead_definitions.h>
 #include <middleend/pass/analysis/cfg.h>
 
 #include <backend/mir/m_module.h>
@@ -372,6 +373,10 @@ int main(int argc, char** argv)
                 ME::UnifyReturnPass unifyReturnPass;
                 unifyReturnPass.runOnModule(m);
             }
+
+            // 即使某个块可达，其中的纯计算也可能无人使用。先按引用计数删掉这类定义和依赖链。
+            ME::DeadDefinitionsPass deadDefinitions;
+            deadDefinitions.runOnModule(m);
         }
 
         if (step == "-llvm")
