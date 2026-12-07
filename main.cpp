@@ -10,6 +10,7 @@
 #include <middleend/pass/unify_return.h>
 #include <middleend/pass/dead_definitions.h>
 #include <middleend/pass/mem2reg.h>
+#include <middleend/pass/scalar_cse.h>
 #include <middleend/pass/analysis/cfg.h>
 
 #include <backend/mir/m_module.h>
@@ -387,6 +388,10 @@ int main(int argc, char** argv)
             // 例如循环头用入口边取初值、用回边取上一轮结果，再沿支配树改写各处读取。
             ME::Mem2RegPass mem2Reg;
             mem2Reg.runOnModule(m);
+
+            // 消除局部访存后，相同的 a*b 才能直接看到同一对输入，便于识别重复运算。
+            ME::ScalarCSEPass scalarCSE;
+            scalarCSE.runOnModule(m);
             // 例如一个乘积原本只被写入从未读取的局部槽。提升去掉 store 后，乘积的引用才降为零。
             deadDefinitions.runOnModule(m);
         }

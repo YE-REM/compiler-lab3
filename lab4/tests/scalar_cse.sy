@@ -1,0 +1,25 @@
+int dominated(int a, int b, int c) {
+    // product 的定义支配两个返回点。整数乘法可交换，真分支的 b * a 和假分支的 a * b 都能复用它。
+    int product = a * b;
+    if (c) return product + b * a;
+    return product - a * b;
+}
+
+int siblings(int a, int b, int c) {
+    // 两个乘法位于互不支配的分支。走假分支时没有执行真分支的乘法，现有 CSE 必须保留两处定义。
+    if (c) return a * b;
+    return a * b;
+}
+
+int main() {
+    // 输入 3 和 7，乘积为 21。两条路径都复用乘积，但仍要分别计算加法和减法，依次输出 42 和 0。
+    int a = getint();
+    int b = getint();
+    putint(dominated(a, b, 1));
+    putch(10);
+    putint(dominated(a, b, 0));
+    putch(10);
+    // 各走一次，合计 42。是否真的消除了冗余，还要分别检查两个函数体内的乘法条数。
+    putint(siblings(a, b, 1) + siblings(a, b, 0));
+    return 0;
+}

@@ -127,18 +127,38 @@ def check_full_mem2reg(temp):
         print(f"{Path(case).name}: llvm-as and output/exit passed, {count} phis, no stack slots or loads/stores")
 
 
+def check_scalar_cse(temp):
+    course = "testcase/optimize/scalar_cse/cse1.sy"
+    # 比较 IR 文本中静态加法指令的条数。保留下界可防止空匹配被误判为“全部消除”。
+    before = check_case(temp, course, opt=0).count(" = add i32 ")
+    after = check_case(temp, course).count(" = add i32 ")
+    assert 0 < after < before // 2, (before, after)
+    print(f"cse1.sy: llvm-as and output/exit passed, additions {before} -> {after}")
+
+    case = "lab4/tests/scalar_cse.sy"
+    check_case(temp, case, opt=0)
+    ir = check_case(temp, case)
+    # 按函数截取 IR 再分别计数。只看总数 3 会漏掉一种错误，即该复用的位置留了两条，独立分支却合并成一条。
+    for function, count in (("dominated", 1), ("siblings", 2)):
+        body = re.search(rf"define i32 @{function}\(.*?\n\}}", ir, re.S).group()
+        assert body.count(" = mul i32 ") == count
+    print("scalar_cse.sy: reused dominated expressions, preserved independent sibling expressions")
+
+
 CHECKS = {
-    "mem2reg": check_full_mem2reg,
-    "dom": check_dominance,
-    "local": check_local_mem2reg,
-    "dce": check_dead_definitions,
     "unreachable": check_unreachable,
+    "dce": check_dead_definitions,
+    "local": check_local_mem2reg,
+    "dom": check_dominance,
+    "mem2reg": check_full_mem2reg,
+    "cse": check_scalar_cse,
 }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("steps", nargs="*", help=" ".join(CHECKS))
+    # 省略参数时按 CHECKS 顺序跑全套。只查提升和公共子表达式时可用 python3 lab4/run_tests.py mem2reg cse。
     names = parser.parse_args().steps or list(CHECKS)
     for name in names:
         if name not in CHECKS:
