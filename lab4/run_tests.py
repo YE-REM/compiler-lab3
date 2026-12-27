@@ -193,9 +193,18 @@ def main():
     parser.add_argument("steps", nargs="*", help=" ".join(CHECKS))
     # 省略参数时按 CHECKS 顺序跑全套。只查提升和公共子表达式时可用 python3 lab4/run_tests.py mem2reg cse。
     names = parser.parse_args().steps or list(CHECKS)
+    if not __debug__:
+        parser.error("请关闭 Python 的 -O 选项，避免跳过专项测试断言")
     for name in names:
         if name not in CHECKS:
             parser.error(f"unknown check: {name}")
+    # dom 单独编译测试入口即可。其余组还依赖编译器，unreachable 也会链接 obj/ 中的目标文件。
+    # 先生成解析器头文件，再让 make 按依赖补齐缺失或过期的产物。首次构建不受单个用例的 30 秒限制。
+    if any(name != "dom" for name in names):
+        if not (ROOT / "bin/compiler").is_file():
+            print("首次构建编译器，请稍候…", flush=True)
+        subprocess.run(["make", "-s", "lexer"], cwd=ROOT, check=True)
+        subprocess.run(["make", "-s", "-j4", "all"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     with tempfile.TemporaryDirectory(prefix="compiler-lab4-test-") as directory:
         for name in names:
             CHECKS[name](Path(directory))
