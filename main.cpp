@@ -333,6 +333,8 @@ int main(int argc, char** argv)
 
         apply(codegen, *ast, &m);
 
+        // 这里检查整个模块是否存在返回张量的函数。仅把张量作为参数，不会触发这项限制。
+        // 张量结果由调用者传入的隐藏指针接收，函数体复制数据后执行 ret void。
         bool hasTensorFunc = false;
         for (const auto& [entry, fd] : checker.getFuncDecls())
         {
@@ -344,6 +346,8 @@ int main(int argc, char** argv)
             }
         }
 
+        // -O0 保留前面生成的 IR 作为对照。开启优化后，仅统一返回沿用原有的张量保护条件，
+        // 这样模块中即使有张量返回函数，标量变量和循环计数器仍可参与后续优化。
         // if (optimizeLevel > 0 && !hasTensorFunc)
         if (optimizeLevel > 0)
         {
@@ -360,25 +364,35 @@ int main(int argc, char** argv)
              * - 难度不低于上述 pass 的其它优化
              */
             // 先整理每个函数的可达块和控制流边，后续 Pass 统一使用这份 CFG。
+            // 首次获取 CFG 会清理不可达代码，以免把 return 后的孤立块也当作有效返回点。
             for (auto* function : m.functions) ME::Analysis::AM.get<ME::Analysis::CFG>(*function);
 
             // 下面这个 pass 可以作为参考，主要是示范如何通过cache获取分析pass的结果
+            // 框架的统一返回能把多个有值的 ret 合并为出口 Phi。若新建了出口，
+            // 它会让旧的 CFG 缓存失效，后面的支配分析将按新跳转关系构图。
             if (!hasTensorFunc)
             {
                 ME::UnifyReturnPass unifyReturnPass;
                 unifyReturnPass.runOnModule(m);
             }
 
+            // 即使某个块可达，其中的纯计算也可能无人使用。先按引用计数删掉这类定义和依赖链。
             ME::DeadDefinitionsPass deadDefinitions;
             deadDefinitions.runOnModule(m);
+            // Lab3 已为每个计算结果分配独立的 SSA 名字，可反复赋值的局部变量仍通过栈槽读写。
+            // 同一块内若每次读取前都有写入，就能用最近一次写入的值替换读取，无须插入 Phi。
             ME::LocalMem2RegPass localMem2Reg;
             localMem2Reg.runOnModule(m);
 
+            // 跨块时可能有不同写入到达同一个读点。完整提升在必要的汇合处插入 Phi，
+            // 例如循环头用入口边取初值、用回边取上一轮结果，再沿支配树改写各处读取。
             ME::Mem2RegPass mem2Reg;
             mem2Reg.runOnModule(m);
 
+            // 消除局部访存后，相同的 a*b 才能直接看到同一对输入，便于识别重复运算。
             ME::ScalarCSEPass scalarCSE;
             scalarCSE.runOnModule(m);
+            // 例如一个乘积原本只被写入从未读取的局部槽。提升去掉 store 后，乘积的引用才降为零。
             deadDefinitions.runOnModule(m);
         }
 

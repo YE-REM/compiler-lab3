@@ -53,6 +53,7 @@ namespace ME
             template <typename Target>
             void registerDeleter()
             {
+                // 函数各有一份分析结果，但同类结果都能用同一个删除函数，按类型登记一次即可。
                 size_t tid = Target::TID;
                 if (deleterMap.find(tid) == deleterMap.end())
                 {
@@ -64,6 +65,8 @@ namespace ME
             void cache(Function& func, Target* analysis)
             {
                 // 缓存失效时按具体分析类型析构对象，避免重建 CFG 后遗留旧分析。
+                // 存入 void* 后就看不出对象的类型了，趁这里还知道 Target，记下如何还原指针并 delete。
+                // 例如统一返回会改写跳转，invalidate(func) 要一起释放该函数的 CFG 和依赖它的 DomInfo。
                 registerDeleter<Target>();
                 analysisCache[&func][Target::TID] = analysis;
             }

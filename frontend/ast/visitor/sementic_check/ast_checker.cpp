@@ -429,8 +429,14 @@ namespace FE::AST
 
         // 可变全局数组的空初始化表示所有元素为零，保留维度即可。
         // IR 打印器使用 zeroinitializer，无需逐元素分配和复制初始化值。
+        // 74_json.sy 的 buffer 有 5000 万个元素。若走下面的 assign，单独一个 {} 也要建立
+        // 5000 万份语义值并随变量属性复制。先检查维度合法，再让外层空列表走这条路径。
+        // {0} 仍有显式元素，需要经过常规检查。const 数组的常量下标求值还要查 initList，
+        // 局部数组则需要在函数执行到声明时初始化，因此这两类都沿用原来的处理。
         if (isGlobal && !attr.isConstDecl && init->init_list && init->init_list->empty())
         {
+            // arrayDims 保留完整形状，空表让 initArrayGlb 直接走全零分支。
+            // isInitialized 仍置真，区分显式写了 {} 与省略初始化器的声明。
             attr.initList.clear();
             attr.isInitialized = true;
             return true;
